@@ -10,13 +10,15 @@ import urllib.parse
 #music_dir=/storage/emulated/0/Music
 #不要写相对路径
 #你个扎啤
-#这是肥牛饭网页播放器，我懒得写介绍了
+#此为肥牛饭网页播放器，懒得写介绍了自己README
 
 CONFIG_FILE = 'config.txt'
 MUSIC_DIR = 'my-music'
 
 BARS_PNG = 'visualizer-bars.png'
 BARS_PNG_CELLS = 15
+
+META_JS = 'music-metadata.js'
 
 def resolve_music_path(path):
     path = path.strip()
@@ -406,8 +408,14 @@ button:active{{transform:translateY(1px);}}
 
 <audio id="player"></audio>
 
+<!-- 封面解析库改为本地文件:同目录下的 music-metadata.js(全量打包,暴露全局 MusicMetadata) -->
+<script src="/{META_JS}"></script>
+
 <script type="module">
-import {{ parseBlob }} from 'https://cdn.jsdelivr.net/npm/music-metadata@9/+esm';
+const {{ parseBlob, selectCover }} = window.MusicMetadata;
+if (!parseBlob) {{
+  console.error('[错误] 没能加载 {META_JS}，请确认它和 MUSIC.py 放在同一目录');
+}}
 
 const player = document.getElementById('player');
 const coverBox = document.getElementById('cover');
@@ -1031,6 +1039,23 @@ class MusicStreamingHandler(SimpleHTTPRequestHandler):
                 else:
                     self.send_error(404)
                     return
+
+            if path == '/' + META_JS:
+                file_path = os.path.join(os.getcwd(), META_JS)
+                if os.path.isfile(file_path):
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'text/javascript; charset=utf-8')
+                    self.send_header('Content-Length', str(os.path.getsize(file_path)))
+                    self.send_header('Cache-Control', 'public, max-age=86400')
+                    self.send_header('Pragma', 'cache')
+                    self.send_header('Expires', 'Thu, 01 Dec 2026 16:00:00 GMT')
+                    self.end_headers()
+                    with open(file_path, 'rb') as f:
+                        self.copyfile(f, self.wfile)
+                else:
+                    print(f'[错误] 缺少 {META_JS}，请把它和 {os.path.basename(__file__)} 放在同一目录')
+                    self.send_error(404, f'Missing {META_JS}')
+                return
 
             if path == '/favicon.ico':
                 self.send_response(302)
